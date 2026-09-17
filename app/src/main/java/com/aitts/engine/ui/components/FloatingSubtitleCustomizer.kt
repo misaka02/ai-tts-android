@@ -1,8 +1,10 @@
 package com.aitts.engine.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +25,6 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Contrast
-import androidx.compose.material.icons.filled.FormatAlignLeft
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Palette
@@ -40,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -60,16 +62,79 @@ import com.aitts.engine.data.ConfigDataStore
 import com.aitts.engine.data.GlobalSettings
 import com.aitts.engine.service.FloatingSubtitleManager
 import com.aitts.engine.service.ScreenColorSampler
+import com.aitts.engine.ui.material.GoogleMaterialTokens
+import com.aitts.engine.ui.pulse.theme.PulseTokens
+
+/**
+ * 悬浮字幕定制面板的主题色调桥接器，支持在 Google Material 与 Pulse 等多套主题间动态自适应
+ */
+data class FloatingCustomizerColors(
+    val primary: Color,
+    val cardBackground: Color,
+    val cardBorder: Color,
+    val textPrimary: Color,
+    val textSecondary: Color,
+    val dividerColor: Color,
+    val chipContainer: Color,
+    val chipSelectedContainer: Color,
+    val chipSelectedText: Color,
+    val chipUnselectedText: Color,
+    val switchTrackColor: Color
+)
+
+@Composable
+fun resolveCustomizerColors(settings: GlobalSettings): FloatingCustomizerColors {
+    return if (settings.appUiStyle == "MATERIAL") {
+        val systemInDark = isSystemInDarkTheme()
+        val isDark = when (settings.appThemeMode.uppercase()) {
+            "DARK" -> true
+            "LIGHT" -> false
+            else -> systemInDark
+        }
+        val google = GoogleMaterialTokens.resolve(isDark)
+        FloatingCustomizerColors(
+            primary = google.primary,
+            cardBackground = google.surfaceContainerHigh,
+            cardBorder = google.outlineSubtle,
+            textPrimary = google.textPrimary,
+            textSecondary = google.textSecondary,
+            dividerColor = google.outlineSubtle,
+            chipContainer = google.surfaceContainer,
+            chipSelectedContainer = google.primaryContainer,
+            chipSelectedText = google.onPrimaryContainer,
+            chipUnselectedText = google.textSecondary,
+            switchTrackColor = google.surfaceContainerHighest
+        )
+    } else {
+        val pulse = PulseTokens.resolveDynamicColors(
+            palette = settings.appThemePalette,
+            isAmoledPureBlack = settings.isAmoledPureBlack,
+            themeMode = settings.appThemeMode
+        )
+        FloatingCustomizerColors(
+            primary = pulse.primary,
+            cardBackground = pulse.surfaceElevated,
+            cardBorder = Color(0xFF1E293B),
+            textPrimary = pulse.textPrimary,
+            textSecondary = pulse.textSecondary,
+            dividerColor = Color(0xFF1E293B),
+            chipContainer = pulse.surfaceDark,
+            chipSelectedContainer = pulse.primary.copy(alpha = 0.22f),
+            chipSelectedText = pulse.primary,
+            chipUnselectedText = pulse.textSecondary,
+            switchTrackColor = pulse.surfaceElevated
+        )
+    }
+}
 
 /**
  * 前台小说悬浮文字个性化定制面板：
- * 1. 实时排版所见即所得效果预览 (Live Preview，支持模拟白天书页与极夜暗色)；
- * 2. 背景风格质感预设 (智能自适应 / 深色磨砂 / 晨曦浅白 / 纯粹全透 / 暖阳羊皮纸 / 纯黑极夜)；
- * 3. 全场景万能高反差抗干扰轮廓 (白底深阴影、黑底微光，确保文字在任意书页上清晰立显)；
- * 4. 背景透明度细调 (0% ~ 100%)；
- * 5. 字体字号自由缩放 (11sp ~ 24sp) 与 5 大护眼高对比配色方案；
- * 6. 排版对齐 (居左/居中) 与默认折叠行数 (1/2/3/5 行)；
- * 7. 悬浮窗物理锁定开关（防翻页误触）与发音动态图标轻触反转交互。
+ * 1. 实时排版预览（支持模拟白天书页与夜间暗底）；
+ * 2. 背景风格预设（自动自适应 / 深色半透 / 浅色半透 / 完全透明 / 羊皮纸褐 / 纯黑夜间）；
+ * 3. 常见阅读器书页底色预设（纯白纸张 / 米黄纸张 / 豆沙绿 / 水墨灰 / 夜间暗底 / 自动识别）；
+ * 4. 背景透明度调节 (0% ~ 100%) 与字体大小调节 (11sp ~ 24sp)；
+ * 5. 文字颜色与对齐方式、默认折叠行数；
+ * 6. 悬浮窗物理锁定、播放状态图标、边缘对比度增强与屏幕采样自适应。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -79,7 +144,8 @@ fun FloatingSubtitleCustomizer(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val primaryColor = MaterialTheme.colorScheme.primary
+    val colors = resolveCustomizerColors(settings)
+    val primaryColor = colors.primary
     var simulatedDark by remember { mutableStateOf(false) }
 
     fun updateAndApply(newSettings: GlobalSettings) {
@@ -96,7 +162,8 @@ fun FloatingSubtitleCustomizer(
         // ==================== 1. 所见即所得排版预览 (Live Preview) ====================
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+            colors = CardDefaults.cardColors(containerColor = colors.cardBackground),
+            border = BorderStroke(1.dp, colors.cardBorder),
             shape = RoundedCornerShape(14.dp)
         ) {
             Column(modifier = Modifier.padding(12.dp)) {
@@ -117,7 +184,7 @@ fun FloatingSubtitleCustomizer(
                             text = "排版效果实时预览",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = colors.textPrimary
                         )
                     }
 
@@ -126,14 +193,26 @@ fun FloatingSubtitleCustomizer(
                         FilterChip(
                             selected = !simulatedDark,
                             onClick = { simulatedDark = false },
-                            label = { Text("📖 白天纸张", fontSize = 10.sp) },
-                            modifier = Modifier.height(28.dp)
+                            label = { Text("白天纸张", fontSize = 11.sp) },
+                            modifier = Modifier.height(28.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = colors.chipContainer,
+                                labelColor = colors.chipUnselectedText,
+                                selectedContainerColor = colors.chipSelectedContainer,
+                                selectedLabelColor = colors.chipSelectedText
+                            )
                         )
                         FilterChip(
                             selected = simulatedDark,
                             onClick = { simulatedDark = true },
-                            label = { Text("🌙 夜间暗色", fontSize = 10.sp) },
-                            modifier = Modifier.height(28.dp)
+                            label = { Text("夜间暗底", fontSize = 11.sp) },
+                            modifier = Modifier.height(28.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = colors.chipContainer,
+                                labelColor = colors.chipUnselectedText,
+                                selectedContainerColor = colors.chipSelectedContainer,
+                                selectedLabelColor = colors.chipSelectedText
+                            )
                         )
                     }
                 }
@@ -291,22 +370,23 @@ fun FloatingSubtitleCustomizer(
             }
         }
 
-        // ==================== 2. 背景风格质感预设 ====================
+        // ==================== 2. 背景风格预设 ====================
         Column {
             Text(
-                text = "悬浮窗背景质感风格",
+                text = "悬浮窗背景风格",
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                color = colors.textPrimary
             )
             Spacer(modifier = Modifier.height(6.dp))
 
             val bgStyles = listOf(
-                "AUTO_ADAPTIVE" to "✨ 智能自适应",
-                "DARK_FROST" to "🌫️ 深色磨砂",
-                "LIGHT_FROST" to "☀️ 晨曦浅白",
-                "PURE_TRANSPARENT" to "🪟 纯粹全透",
-                "PARCHMENT" to "📜 暖阳羊皮纸",
-                "AMOLED_BLACK" to "🖤 纯黑极夜"
+                "AUTO_ADAPTIVE" to "自动自适应",
+                "DARK_FROST" to "深色半透",
+                "LIGHT_FROST" to "浅色半透",
+                "PURE_TRANSPARENT" to "完全透明",
+                "PARCHMENT" to "羊皮纸褐",
+                "AMOLED_BLACK" to "纯黑夜间"
             )
 
             FlowRow(
@@ -324,40 +404,43 @@ fun FloatingSubtitleCustomizer(
                         },
                         label = { Text(styleName, fontSize = 12.sp) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = primaryColor.copy(alpha = 0.2f),
-                            selectedLabelColor = primaryColor
+                            containerColor = colors.chipContainer,
+                            labelColor = colors.chipUnselectedText,
+                            selectedContainerColor = colors.chipSelectedContainer,
+                            selectedLabelColor = colors.chipSelectedText
                         )
                     )
                 }
             }
         }
 
-        // ==================== 2.5 小说常用阅读底色速配 (Novel Canvas Presets) ====================
+        // ==================== 2.5 小说阅读底色预设 ====================
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Palette, contentDescription = null, tint = primaryColor, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "小说常用阅读底色速配",
+                    text = "小说阅读底色预设",
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textPrimary
                 )
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "针对主流阅读器（微信读书/开源阅读/静读天下）画布一键速配，0.05秒极速匹配当前小说纸张",
+                text = "预设常见阅读器画布底色，快速匹配当前小说的书页背景",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = colors.textSecondary
             )
             Spacer(modifier = Modifier.height(8.dp))
 
             val novelPresets = listOf(
-                "AUTO" to "🎯 智能自动",
-                "WHITE" to "📄 纯白书页",
-                "PARCHMENT" to "📜 米黄羊皮纸",
-                "GREEN" to "🍃 护眼豆沙绿",
-                "INK_GREY" to "🌫️ 水墨浅灰",
-                "NIGHT" to "🖤 暗夜极黑"
+                "AUTO" to "自动识别",
+                "WHITE" to "纯白纸张",
+                "PARCHMENT" to "米黄纸张",
+                "GREEN" to "豆沙绿",
+                "INK_GREY" to "水墨灰",
+                "NIGHT" to "夜间暗底"
             )
 
             FlowRow(
@@ -378,8 +461,10 @@ fun FloatingSubtitleCustomizer(
                         },
                         label = { Text(presetName, fontSize = 12.sp) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = primaryColor.copy(alpha = 0.2f),
-                            selectedLabelColor = primaryColor
+                            containerColor = colors.chipContainer,
+                            labelColor = colors.chipUnselectedText,
+                            selectedContainerColor = colors.chipSelectedContainer,
+                            selectedLabelColor = colors.chipSelectedText
                         )
                     )
                 }
@@ -394,7 +479,7 @@ fun FloatingSubtitleCustomizer(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("背景不透明度 (Opacity)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text("背景不透明度", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
                     Text(
                         "${(settings.floatingSubtitleOpacity * 100).toInt()}%",
                         style = MaterialTheme.typography.titleSmall,
@@ -412,16 +497,16 @@ fun FloatingSubtitleCustomizer(
             }
         }
 
-        HorizontalDivider(thickness = 0.6.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        HorizontalDivider(thickness = 0.6.dp, color = colors.dividerColor)
 
-        // ==================== 4. 字体字号大小调节 ====================
+        // ==================== 4. 字体大小调节 ====================
         Column {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("字体字号大小 (Font Size)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text("字体大小", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
                 Text(
                     "${settings.floatingSubtitleFontSize} sp",
                     style = MaterialTheme.typography.titleSmall,
@@ -438,21 +523,21 @@ fun FloatingSubtitleCustomizer(
             )
         }
 
-        // ==================== 5. 文字配色预设 ====================
+        // ==================== 5. 文字颜色 ====================
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Palette, contentDescription = null, tint = primaryColor, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("文字高对比护眼配色", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text("文字颜色", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = colors.textPrimary)
             }
             Spacer(modifier = Modifier.height(8.dp))
 
             val colorPresets = listOf(
-                "#F5F5F7" to ("⚪ 象牙白" to Color(0xFFF5F5F7)),
-                "#80DEEA" to ("🔵 极光青" to Color(0xFF80DEEA)),
-                "#FFE082" to ("🟡 暖阳杏" to Color(0xFFFFE082)),
-                "#A7F3D0" to ("🟢 护眼绿" to Color(0xFFA7F3D0)),
-                "#FF8A80" to ("🔴 珊瑚粉" to Color(0xFFFF8A80))
+                "#F5F5F7" to ("象牙白" to Color(0xFFF5F5F7)),
+                "#80DEEA" to ("冷青蓝" to Color(0xFF80DEEA)),
+                "#FFE082" to ("暖杏黄" to Color(0xFFFFE082)),
+                "#A7F3D0" to ("护眼绿" to Color(0xFFA7F3D0)),
+                "#FF8A80" to ("珊瑚粉" to Color(0xFFFF8A80))
             )
 
             Row(
@@ -470,7 +555,7 @@ fun FloatingSubtitleCustomizer(
                             .background(colorObj)
                             .border(
                                 width = if (isSelected) 3.dp else 1.dp,
-                                color = if (isSelected) primaryColor else Color.White.copy(alpha = 0.3f),
+                                color = if (isSelected) primaryColor else colors.cardBorder,
                                 shape = CircleShape
                             )
                             .clickable { updateAndApply(settings.copy(floatingSubtitleTextColor = colorHex)) },
@@ -489,7 +574,7 @@ fun FloatingSubtitleCustomizer(
             }
         }
 
-        HorizontalDivider(thickness = 0.6.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        HorizontalDivider(thickness = 0.6.dp, color = colors.dividerColor)
 
         // ==================== 6. 排版对齐与默认行数 ====================
         Row(
@@ -497,38 +582,56 @@ fun FloatingSubtitleCustomizer(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("排版对齐方式", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text("排版对齐方式", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(
                         selected = settings.floatingSubtitleAlignment == "LEFT",
                         onClick = { updateAndApply(settings.copy(floatingSubtitleAlignment = "LEFT")) },
-                        label = { Text("居左自然", fontSize = 11.sp) }
+                        label = { Text("居左对齐", fontSize = 11.sp) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = colors.chipContainer,
+                            labelColor = colors.chipUnselectedText,
+                            selectedContainerColor = colors.chipSelectedContainer,
+                            selectedLabelColor = colors.chipSelectedText
+                        )
                     )
                     FilterChip(
                         selected = settings.floatingSubtitleAlignment == "CENTER",
                         onClick = { updateAndApply(settings.copy(floatingSubtitleAlignment = "CENTER")) },
-                        label = { Text("居中歌词", fontSize = 11.sp) }
+                        label = { Text("居中对齐", fontSize = 11.sp) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = colors.chipContainer,
+                            labelColor = colors.chipUnselectedText,
+                            selectedContainerColor = colors.chipSelectedContainer,
+                            selectedLabelColor = colors.chipSelectedText
+                        )
                     )
                 }
             }
 
             Column(modifier = Modifier.weight(1f)) {
-                Text("折叠显示行数", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text("折叠显示行数", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(1, 2, 3, 5).forEach { lines ->
                         FilterChip(
                             selected = settings.floatingSubtitleMaxLines == lines,
                             onClick = { updateAndApply(settings.copy(floatingSubtitleMaxLines = lines)) },
-                            label = { Text("${lines}行", fontSize = 11.sp) }
+                            label = { Text("${lines}行", fontSize = 11.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = colors.chipContainer,
+                                labelColor = colors.chipUnselectedText,
+                                selectedContainerColor = colors.chipSelectedContainer,
+                                selectedLabelColor = colors.chipSelectedText
+                            )
                         )
                     }
                 }
             }
         }
 
-        HorizontalDivider(thickness = 0.6.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        HorizontalDivider(thickness = 0.6.dp, color = colors.dividerColor)
 
         // ==================== 7. 防误触位置锁定 ====================
         Row(
@@ -540,26 +643,30 @@ fun FloatingSubtitleCustomizer(
                 Icon(
                     imageVector = if (settings.floatingSubtitleLockPosition) Icons.Default.Lock else Icons.Default.LockOpen,
                     contentDescription = null,
-                    tint = if (settings.floatingSubtitleLockPosition) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (settings.floatingSubtitleLockPosition) primaryColor else colors.textSecondary,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Column {
-                    Text("锁定悬浮窗位置 (防翻页误触)", fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
+                    Text("锁定悬浮窗位置", fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, color = colors.textPrimary)
                     Text(
-                        "锁定后禁止手指拖拽移位，避免看书翻页时意外带跑悬浮窗",
+                        "锁定后禁止拖拽移动，防止看书翻页时误触位移",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = colors.textSecondary
                     )
                 }
             }
             Switch(
                 checked = settings.floatingSubtitleLockPosition,
-                onCheckedChange = { updateAndApply(settings.copy(floatingSubtitleLockPosition = it)) }
+                onCheckedChange = { updateAndApply(settings.copy(floatingSubtitleLockPosition = it)) },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = primaryColor,
+                    checkedTrackColor = colors.switchTrackColor
+                )
             )
         }
 
-        // ==================== 8. 显示播报状态动态图标 ====================
+        // ==================== 8. 显示朗读状态图标 ====================
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -569,28 +676,32 @@ fun FloatingSubtitleCustomizer(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.VolumeUp,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = colors.textSecondary,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Column {
-                    Text("显示播报指示图标", fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
+                    Text("显示朗读状态图标", fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, color = colors.textPrimary)
                     Text(
-                        "在字幕左侧显示发声微光喇叭，关闭后为纯文字极简 HUD",
+                        "在字幕左侧显示音频播放状态图标，关闭后仅显示文本",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = colors.textSecondary
                     )
                 }
             }
             Switch(
                 checked = settings.floatingSubtitleShowIcon,
-                onCheckedChange = { updateAndApply(settings.copy(floatingSubtitleShowIcon = it)) }
+                onCheckedChange = { updateAndApply(settings.copy(floatingSubtitleShowIcon = it)) },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = primaryColor,
+                    checkedTrackColor = colors.switchTrackColor
+                )
             )
         }
 
-        HorizontalDivider(thickness = 0.6.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        HorizontalDivider(thickness = 0.6.dp, color = colors.dividerColor)
 
-        // ==================== 9. 全场景万能高反差抗干扰轮廓 ====================
+        // ==================== 9. 文字边缘对比度增强 ====================
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -600,26 +711,30 @@ fun FloatingSubtitleCustomizer(
                 Icon(
                     imageVector = Icons.Default.Contrast,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = colors.textSecondary,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Column {
-                    Text("万能高反差抗干扰轮廓", fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
+                    Text("文字边缘对比度增强", fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, color = colors.textPrimary)
                     Text(
-                        "文字底层自动衬托互补立体阴影与微光（白底衬深阴影、黑底衬微光），确保在任意小说书页下均清晰立显",
+                        "在文字边缘添加互补阴影或微光描边，提升在透明或复杂底色书页上的清晰度",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = colors.textSecondary
                     )
                 }
             }
             Switch(
                 checked = settings.floatingSubtitleAdaptiveContrast,
-                onCheckedChange = { updateAndApply(settings.copy(floatingSubtitleAdaptiveContrast = it)) }
+                onCheckedChange = { updateAndApply(settings.copy(floatingSubtitleAdaptiveContrast = it)) },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = primaryColor,
+                    checkedTrackColor = colors.switchTrackColor
+                )
             )
         }
 
-        // ==================== 10. 联动系统昼夜深浅色 ====================
+        // ==================== 10. 跟随系统深浅色模式 ====================
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -629,26 +744,30 @@ fun FloatingSubtitleCustomizer(
                 Icon(
                     imageVector = Icons.Default.AutoAwesome,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = colors.textSecondary,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Column {
-                    Text("智能联动系统昼夜深浅色", fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
+                    Text("跟随系统深浅色模式", fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, color = colors.textPrimary)
                     Text(
-                        "在自适应模式下自动感知系统深浅色主题，随时间流转在白天通透白与夜间深色之间动态平滑切换",
+                        "在自适应模式下跟随系统深浅色主题自动切换深浅配色",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = colors.textSecondary
                     )
                 }
             }
             Switch(
                 checked = settings.floatingSubtitleFollowSystemTheme,
-                onCheckedChange = { updateAndApply(settings.copy(floatingSubtitleFollowSystemTheme = it)) }
+                onCheckedChange = { updateAndApply(settings.copy(floatingSubtitleFollowSystemTheme = it)) },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = primaryColor,
+                    checkedTrackColor = colors.switchTrackColor
+                )
             )
         }
 
-        // ==================== 10.5 真实屏幕背后像素取色自适应 (MediaProjection) ====================
+        // ==================== 10.5 屏幕背景取色自适应 ====================
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -658,16 +777,16 @@ fun FloatingSubtitleCustomizer(
                 Icon(
                     imageVector = Icons.Default.Tune,
                     contentDescription = null,
-                    tint = if (settings.isRealScreenSamplingEnabled) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (settings.isRealScreenSamplingEnabled) primaryColor else colors.textSecondary,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Column {
-                    Text("真实屏幕背后像素取色自适应", fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
+                    Text("屏幕背景取色自适应", fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, color = colors.textPrimary)
                     Text(
-                        "基于 MediaProjection 毫秒级采样悬浮窗背后小说书页的实际 RGB 像素与亮度，使文字与底色在纯白/米黄/豆沙绿书页上瞬间自动匹配（需授权一次录屏权限）",
+                        "通过屏幕采样接口识别悬浮窗下方画面的实际明暗与色彩，自动切换适宜的文字与底色（需授予录屏权限）",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = colors.textSecondary
                     )
                 }
             }
@@ -681,14 +800,19 @@ fun FloatingSubtitleCustomizer(
                         updateAndApply(settings.copy(isRealScreenSamplingEnabled = false))
                         ScreenColorSampler.getInstance(context).stopSampling()
                     }
-                }
+                },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = primaryColor,
+                    checkedTrackColor = colors.switchTrackColor
+                )
             )
         }
 
-        // ==================== 11. 实用贴士：交互提示卡片 ====================
+        // ==================== 11. 交互提示卡片 ====================
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = primaryColor.copy(alpha = 0.08f)),
+            border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.2f)),
             shape = RoundedCornerShape(10.dp)
         ) {
             Row(
@@ -703,9 +827,9 @@ fun FloatingSubtitleCustomizer(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "💡 极速交互贴士：看书时，轻触悬浮窗上的 🎨 调色盘可秒选 6 种主流小说底色（白纸/米黄/豆沙绿/水墨灰等）；轻触左侧小喇叭可原地翻转深浅；开启真实屏幕取色后更可全自动毫秒级吸色！",
+                    text = "操作提示：阅读时，点击悬浮窗左侧调色板可快速切换底色；点击播放图标可临时反转深浅配色；开启屏幕取色后将自动识别背景色彩。",
                     fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = colors.textPrimary,
                     lineHeight = 16.sp
                 )
             }

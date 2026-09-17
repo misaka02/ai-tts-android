@@ -514,12 +514,12 @@ class FloatingSubtitleManager private constructor(private val appContext: Contex
             }
         }
 
-        paletteRow.addView(createNovelChip("📄白纸", "#FFFFFF", "#0F172A", "WHITE"))
-        paletteRow.addView(createNovelChip("📜米黄", "#F6EED8", "#382314", "PARCHMENT"))
-        paletteRow.addView(createNovelChip("🍃豆沙", "#D3E7D5", "#123524", "GREEN"))
-        paletteRow.addView(createNovelChip("🌫️水墨", "#E2E8F0", "#000000", "INK_GREY"))
-        paletteRow.addView(createNovelChip("🌙暗夜", "#121316", "#F5F5F7", "NIGHT"))
-        paletteRow.addView(createNovelChip("🔍取色", "#2563EB", "#FFFFFF", "AUTO"))
+        paletteRow.addView(createNovelChip("纯白", "#FFFFFF", "#0F172A", "WHITE"))
+        paletteRow.addView(createNovelChip("米黄", "#F6EED8", "#382314", "PARCHMENT"))
+        paletteRow.addView(createNovelChip("豆沙绿", "#D3E7D5", "#123524", "GREEN"))
+        paletteRow.addView(createNovelChip("水墨灰", "#E2E8F0", "#000000", "INK_GREY"))
+        paletteRow.addView(createNovelChip("夜间", "#121316", "#F5F5F7", "NIGHT"))
+        paletteRow.addView(createNovelChip("自动取色", "#2563EB", "#FFFFFF", "AUTO"))
 
         // 点击 🎨 按钮展开/折叠底色盘
         palette.setOnClickListener {
